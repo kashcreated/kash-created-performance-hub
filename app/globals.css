@@ -1,0 +1,140 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* =========================================================================
+       Kash Created Performance Hub — design tokens.
+       Premium / editorial / calm light theme: muted blue, slate blue, warm
+       cream, sand, clay, muted peach, soft sage. Values below are HSL triples
+       (no "hsl()" wrapper) so they can be composed as hsl(var(--x) / <alpha>).
+       ========================================================================= */
+
+    /* ---- raw palette (source hexes in comments) — not for direct use in
+       components; everything below aliases these into semantic tokens ---- */
+    --kc-primary: 198 25% 43%;       /* #52798A Primary Blue */
+    --kc-primary-dark: 198 27% 28%;  /* #344F5B Deep Slate Blue */
+    --kc-soft-blue: 191 30% 78%;     /* #B7D2D8 Soft Blue */
+    --kc-cream: 40 33% 95%;          /* #F6F3ED Warm Cream */
+    --kc-sand: 37 31% 81%;           /* #DDD1BE Sand */
+    --kc-clay: 19 41% 64%;           /* #C9957D Clay */
+    --kc-peach: 23 61% 80%;          /* #EBC5AD Muted Peach */
+    --kc-sage: 96 13% 67%;           /* #A9B6A0 Sage */
+    --kc-charcoal: 201 18% 19%;      /* #273238 Charcoal */
+
+    /* ---- semantic surface tokens ---- */
+    --background: 40 36% 97%;        /* app background: very light warm cream */
+    --surface: 0 0% 100%;            /* default card surface: white */
+    --surface-secondary: 38 26% 93%; /* cream/sand secondary surface (inputs, table head) */
+    --surface-blue: 191 40% 94%;     /* pale blue surface (KPI/badge tint) */
+    --surface-sage: 97 22% 92%;      /* pale sage surface (KPI/badge tint) */
+    --surface-peach: 24 48% 93%;     /* pale peach/sand surface (KPI/badge tint) */
+
+    /* ---- brand / primary ---- */
+    --primary: var(--kc-primary);
+    --primary-dark: var(--kc-primary-dark);
+    --primary-foreground: 0 0% 100%;
+
+    /* ---- accents ----
+       accent-clay and accent-sage are deepened well past the raw palette
+       values specifically so text set in these colors clears WCAG AA
+       (4.5:1) against their matching pale surface-* tints (surface-peach /
+       surface-sage) — verified against actual rendered pixels, not just
+       eyeballed. accent-peach stays close to the raw tone since nothing
+       currently sets text in it (only used as a surface/fill color). ---- */
+    --accent-clay: 19 41% 38%;
+    --accent-peach: 24 46% 72%;
+    --accent-sage: 98 17% 36%;
+
+    /* ---- text ---- */
+    --text-primary: var(--kc-charcoal);
+    --text-secondary: 199 12% 40%;
+
+    /* ---- structure ---- */
+    --border: 34 22% 88%;
+    --radius: 1.125rem; /* ~18px — generous editorial card radius */
+
+    /* ---- status ----
+       warning/danger are set dark enough that text set in these colors
+       clears WCAG AA against their pale badge backgrounds (verified against
+       rendered pixels — see the badge/pill contrast pass in the redesign). ---- */
+    --success: 100 20% 34%;
+    --warning: 30 55% 35%;
+    --danger: 8 42% 40%;
+
+    /* ---- sidebar (distinct region — deep slate blue, not the page surface) ---- */
+    --sidebar-background: var(--kc-primary-dark);
+    --sidebar-foreground: 0 0% 100%;
+
+    /* ---- data-visualization palette: muted blue → dusty blue → sage → clay
+       → deep blue. Deepened from the raw surface tokens so white text/labels
+       stay legible when used as solid fills (funnel bands, future charts) —
+       see lib/utils/chart-colors.ts. ---- */
+    --chart-1: var(--kc-primary);        /* muted blue */
+    --chart-2: 191 32% 56%;              /* dusty blue */
+    --chart-3: var(--accent-sage);       /* sage */
+    --chart-4: 20 42% 53%;               /* clay */
+    --chart-5: var(--kc-primary-dark);   /* deep blue */
+
+    /* ---- shadcn-convention aliases so every existing component keeps
+       working unchanged (bg-background, text-foreground, bg-card,
+       bg-secondary, bg-muted, border-border, bg-destructive, ring…) ---- */
+    --foreground: var(--text-primary);
+    --card: var(--surface);
+    --card-foreground: var(--text-primary);
+    --secondary: var(--surface-secondary);
+    --secondary-foreground: var(--text-primary);
+    --muted: var(--surface-secondary);
+    --muted-foreground: var(--text-secondary);
+    --accent: var(--surface-blue);
+    --accent-foreground: var(--primary-dark);
+    --destructive: var(--danger);
+    --destructive-foreground: 0 0% 100%;
+    --input: var(--border);
+    --ring: var(--primary);
+
+    /* ---- motion ---- */
+    --transition-fast: 150ms ease;
+    --transition-base: 200ms ease;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  ::selection {
+    background-color: hsl(var(--primary) / 0.18);
+  }
+}
+
+@layer utilities {
+  /* Extremely subtle warm grid — used sparingly (e.g. auth page), never on cards */
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--border) / 0.6) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / 0.6) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  .gradient-blue {
+    background-image: linear-gradient(135deg, hsl(var(--surface-blue)) 0%, hsl(var(--surface)) 100%);
+  }
+  .gradient-sage {
+    background-image: linear-gradient(135deg, hsl(var(--surface-sage)) 0%, hsl(var(--surface)) 100%);
+  }
+  .gradient-peach {
+    background-image: linear-gradient(135deg, hsl(var(--surface-peach)) 0%, hsl(var(--surface)) 100%);
+  }
+  .gradient-primary {
+    background-image: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--primary-dark)) 100%);
+  }
+}
