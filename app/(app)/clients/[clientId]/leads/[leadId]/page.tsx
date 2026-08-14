@@ -4,9 +4,11 @@ import { format } from "date-fns";
 import { ArrowLeft, Mail, Phone } from "lucide-react";
 import { getClientById } from "@/lib/data/clients";
 import { getLeadById } from "@/lib/data/leads";
+import { getCurrentUser } from "@/lib/auth/session";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { LeadStatusBadge, SaleStatusBadge } from "@/components/shared/status-badge";
 import { LeadTimeline } from "@/components/leads/lead-timeline";
+import { ManualLeadEditor } from "@/components/leads/manual-lead-editor";
 import { formatCurrencyPrecise } from "@/lib/metrics/calculations";
 
 interface PageProps {
@@ -29,6 +31,9 @@ export default async function LeadDetailPage({ params }: PageProps) {
   const lead = await getLeadById(client.id, params.leadId);
   if (!lead) notFound();
 
+  const user = await getCurrentUser();
+  const isAdmin = user?.role === "admin";
+
   return (
     <div>
       <div className="flex flex-col gap-4 border-b border-border px-6 py-6 md:px-8">
@@ -43,7 +48,12 @@ export default async function LeadDetailPage({ params }: PageProps) {
           <h1 className="text-xl font-semibold tracking-tight text-foreground">
             {lead.firstName} {lead.lastName ?? ""}
           </h1>
-          <LeadStatusBadge status={lead.status} />
+          <div className="flex items-center gap-3">
+            {lead.lifecycleSource ? (
+              <span className="text-xs capitalize text-muted-foreground">via {lead.lifecycleSource}</span>
+            ) : null}
+            <LeadStatusBadge status={lead.status} />
+          </div>
         </div>
       </div>
 
@@ -78,6 +88,10 @@ export default async function LeadDetailPage({ params }: PageProps) {
         </div>
 
         <div className="space-y-6">
+          {isAdmin ? (
+            <ManualLeadEditor clientId={client.id} leadId={lead.id} currentStatus={lead.status} />
+          ) : null}
+
           <Card>
             <CardHeader>
               <CardTitle>Attribution</CardTitle>

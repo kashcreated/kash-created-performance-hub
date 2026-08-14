@@ -139,6 +139,7 @@ export interface LeadDetail {
   statusHistory: { previousStatus: LeadStatus | null; newStatus: LeadStatus; changedAt: string }[];
   appointment: { scheduledAt: string; status: AppointmentStatus } | null;
   sale: { revenue: number; closedAt: string | null; status: SaleStatus } | null;
+  lifecycleSource: string | null;
 }
 
 export async function getLeadById(clientId: string, leadId: string): Promise<LeadDetail | null> {
@@ -222,6 +223,7 @@ export async function getLeadById(clientId: string, leadId: string): Promise<Lea
     },
     fbclid: lead.fbclid,
     gclid: lead.gclid,
+    lifecycleSource: lead.lifecycle_source,
     campaign: campaignRes.data,
     adSet: adSetRes.data,
     ad: adRow ? { id: adRow.id, name: adRow.name } : null,

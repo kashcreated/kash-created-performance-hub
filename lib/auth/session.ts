@@ -63,7 +63,7 @@ export async function getAccessibleClients() {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("clients")
-    .select("id, name, slug, logo_url")
+    .select("id, name, slug, logo_url, is_demo")
     .order("name");
 
   if (error) throw error;

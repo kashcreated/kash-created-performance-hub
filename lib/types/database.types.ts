@@ -1,5 +1,6 @@
 /**
- * Hand-authored to match supabase/migrations/0001_init.sql.
+ * Hand-authored to match supabase/migrations/0001_init.sql and
+ * 0002_integrations.sql.
  *
  * Once the project is linked to a real Supabase project, regenerate this file
  * from the live schema instead of editing it by hand:
@@ -42,6 +43,7 @@ export interface Database {
           name: string;
           slug: string;
           logo_url: string | null;
+          is_demo: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -174,6 +176,10 @@ export interface Database {
           utm_term: string | null;
           fbclid: string | null;
           gclid: string | null;
+          external_contact_id: string | null;
+          external_opportunity_id: string | null;
+          lifecycle_source: string | null;
+          lifecycle_source_integration_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -233,6 +239,9 @@ export interface Database {
           lead_id: string;
           scheduled_at: string;
           status: AppointmentStatus;
+          external_appointment_id: string | null;
+          lifecycle_source: string | null;
+          lifecycle_source_integration_id: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["appointments"]["Row"]> & {
@@ -251,6 +260,10 @@ export interface Database {
           revenue: number;
           closed_at: string | null;
           status: SaleStatus;
+          external_sale_id: string | null;
+          external_opportunity_id: string | null;
+          lifecycle_source: string | null;
+          lifecycle_source_integration_id: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["sales"]["Row"]> & {
@@ -266,7 +279,13 @@ export interface Database {
           client_id: string;
           provider: string;
           status: IntegrationStatus;
+          category: string;
+          display_name: string | null;
+          external_account_id: string | null;
           metadata: Record<string, unknown>;
+          last_received_at: string | null;
+          last_synced_at: string | null;
+          last_error: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -275,6 +294,26 @@ export interface Database {
           provider: string;
         };
         Update: Partial<Database["public"]["Tables"]["integrations"]["Row"]>;
+        Relationships: [];
+      };
+      integration_stage_mappings: {
+        Row: {
+          id: string;
+          client_id: string;
+          integration_id: string;
+          external_stage_id: string | null;
+          external_stage_name: string;
+          internal_status: LeadStatus;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["integration_stage_mappings"]["Row"]> & {
+          client_id: string;
+          integration_id: string;
+          external_stage_name: string;
+          internal_status: LeadStatus;
+        };
+        Update: Partial<Database["public"]["Tables"]["integration_stage_mappings"]["Row"]>;
         Relationships: [];
       };
       webhook_events: {

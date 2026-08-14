@@ -62,21 +62,80 @@ export interface AdPlatformClient {
   getDailyMetrics(accountId: string, startDate: string, endDate: string): Promise<NormalizedDailyMetric[]>;
 }
 
-/** Normalized shape a CRM (GoHighLevel) integration produces for lead sync. */
-export interface NormalizedCrmLeadEvent {
+/**
+ * ---------------------------------------------------------------------------
+ * Lifecycle (CRM/lead-source) normalized events.
+ *
+ * ANY connector — GoHighLevel, HubSpot, Salesforce, a website-form webhook,
+ * a CSV importer, or a manual edit made by a human in this app's own UI —
+ * produces these same four event shapes. lib/integrations/normalize.ts is
+ * the ONLY code that turns an event into a database write, and it has no
+ * idea which provider produced the event it's holding.
+ *
+ * `sourceProvider` is intentionally a plain string, not a union of known
+ * providers — see lib/types/database.types.ts's comment on
+ * integrations.provider for why. "manual" is a first-class value here: a
+ * client with no CRM at all is fully supported by emitting these same
+ * events from the UI with sourceProvider: "manual".
+ * ---------------------------------------------------------------------------
+ */
+
+interface BaseLifecycleEvent {
+  clientId: string;
+  /** Which integrations row produced this, if any. Null for manual edits. */
+  sourceIntegrationId: string | null;
+  sourceProvider: string;
+}
+
+export interface LeadUpsertEvent extends BaseLifecycleEvent {
+  type: "lead.upsert";
   externalContactId: string;
   firstName: string;
-  lastName?: string;
-  email?: string;
-  phone?: string;
-  status?: "new" | "contacted" | "qualified" | "appointment" | "closed" | "lost";
-  utm?: {
-    source?: string;
-    medium?: string;
-    campaign?: string;
-    content?: string;
-    term?: string;
-    fbclid?: string;
-    gclid?: string;
-  };
+  lastName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  source?: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  utmContent?: string | null;
+  utmTerm?: string | null;
+  fbclid?: string | null;
+  gclid?: string | null;
 }
+
+export interface LeadStatusChangedEvent extends BaseLifecycleEvent {
+  type: "lead.status_changed";
+  /** Exactly one of these identifies the lead. */
+  externalContactId?: string;
+  leadId?: string;
+  /**
+   * Already resolved to an internal status by the connector (e.g. via
+   * integration_stage_mappings) — this layer never sees a raw external
+   * stage name. See lib/integrations/gohighlevel/parser.ts for where that
+   * resolution happens for GHL specifically.
+   */
+  internalStatus: "new" | "contacted" | "qualified" | "appointment" | "closed" | "lost";
+}
+
+export interface AppointmentUpsertEvent extends BaseLifecycleEvent {
+  type: "appointment.upsert";
+  externalContactId?: string;
+  leadId?: string;
+  externalAppointmentId: string;
+  scheduledAt: string;
+  status?: "scheduled" | "completed" | "no_show" | "canceled" | "rescheduled";
+}
+
+export interface SaleUpsertEvent extends BaseLifecycleEvent {
+  type: "sale.upsert";
+  externalContactId?: string;
+  leadId?: string;
+  outcome: "won" | "lost";
+  externalSaleId?: string;
+  externalOpportunityId?: string;
+  revenue?: number;
+  closedAt?: string;
+}
+
+export type LifecycleEvent = LeadUpsertEvent | LeadStatusChangedEvent | AppointmentUpsertEvent | SaleUpsertEvent;

@@ -235,7 +235,9 @@ async function seedClient(def: ClientDef, index: number) {
   const clientId = randomUUID();
   const slug = `${slugify(def.name)}-${randomUUID().slice(0, 6)}`;
 
-  const { error: clientError } = await supabase.from("clients").insert({ id: clientId, name: def.name, slug });
+  const { error: clientError } = await supabase
+    .from("clients")
+    .insert({ id: clientId, name: def.name, slug, is_demo: true });
   if (clientError) throw clientError;
 
   // ---- demo login user for this client ----
@@ -405,6 +407,10 @@ async function seedClient(def: ClientDef, index: number) {
       utm_term: null,
       fbclid: isMeta ? `fb.1.${Date.now()}.${randInt(100000, 999999)}` : null,
       gclid: !isMeta ? `Cj0${randomUUID().replace(/-/g, "").slice(0, 20)}` : null,
+      external_contact_id: null,
+      external_opportunity_id: null,
+      lifecycle_source: null,
+      lifecycle_source_integration_id: null,
       created_at: createdAt.toISOString(),
       updated_at: journey[journey.length - 1]!.at.toISOString(),
     });
@@ -454,6 +460,9 @@ async function seedClient(def: ClientDef, index: number) {
       lead_id: leadId,
       scheduled_at: apptStep.at.toISOString(),
       status: apptStatus,
+      external_appointment_id: null,
+      lifecycle_source: null,
+      lifecycle_source_integration_id: null,
       created_at: apptStep.at.toISOString(),
     });
   }
@@ -471,6 +480,10 @@ async function seedClient(def: ClientDef, index: number) {
       revenue: randFloat(def.saleRange[0], def.saleRange[1], 2),
       closed_at: closedStep.at.toISOString(),
       status: "won",
+      external_sale_id: null,
+      external_opportunity_id: null,
+      lifecycle_source: null,
+      lifecycle_source_integration_id: null,
       created_at: closedStep.at.toISOString(),
     });
   }

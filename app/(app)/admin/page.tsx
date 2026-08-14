@@ -7,6 +7,7 @@ import { DateRangeSelector } from "@/components/dashboard/date-range-selector";
 import { KpiCard, type KpiCardVariant } from "@/components/dashboard/kpi-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 import { Building2 } from "lucide-react";
 import {
   costPerLead,
@@ -20,7 +21,7 @@ import {
 import { greeting } from "@/lib/utils/greeting";
 
 interface PageProps {
-  searchParams: { range?: string; start?: string; end?: string };
+  searchParams: { range?: string; start?: string; end?: string; includeDemo?: string };
 }
 
 export default async function AdminOverviewPage({ searchParams }: PageProps) {
@@ -28,6 +29,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps) {
 
   const range = resolveDateRange(searchParams);
   const priorRange = getPriorPeriod(range);
+  const includeDemo = searchParams.includeDemo === "1";
 
   const [clients, metricsByClient, priorMetricsByClient] = await Promise.all([
     getAccessibleClients(),
@@ -35,8 +37,16 @@ export default async function AdminOverviewPage({ searchParams }: PageProps) {
     getMetricsByClient({ ...priorRange, preset: "custom" }),
   ]);
 
-  const totals = sumMetrics(Array.from(metricsByClient.values()));
-  const priorTotals = sumMetrics(Array.from(priorMetricsByClient.values()));
+  const demoClientIds = new Set(clients.filter((c) => c.is_demo).map((c) => c.id));
+  const totalsClientIds = includeDemo
+    ? Array.from(metricsByClient.keys())
+    : Array.from(metricsByClient.keys()).filter((id) => !demoClientIds.has(id));
+
+  const totals = sumMetrics(totalsClientIds.map((id) => metricsByClient.get(id)!));
+  const priorTotalsClientIds = includeDemo
+    ? Array.from(priorMetricsByClient.keys())
+    : Array.from(priorMetricsByClient.keys()).filter((id) => !demoClientIds.has(id));
+  const priorTotals = sumMetrics(priorTotalsClientIds.map((id) => priorMetricsByClient.get(id)!));
   const roas = returnOnAdSpend(totals.revenue, totals.spend);
   const priorRoas = returnOnAdSpend(priorTotals.revenue, priorTotals.spend);
 
@@ -89,6 +99,19 @@ export default async function AdminOverviewPage({ searchParams }: PageProps) {
           ))}
         </div>
 
+        {demoClientIds.size > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Totals above {includeDemo ? "include" : "exclude"} {demoClientIds.size} demo client
+            {demoClientIds.size === 1 ? "" : "s"}.{" "}
+            <Link
+              href={`?${new URLSearchParams({ ...searchParams, includeDemo: includeDemo ? "0" : "1" }).toString()}`}
+              className="text-primary hover:underline"
+            >
+              {includeDemo ? "Exclude demo clients" : "Include demo clients"}
+            </Link>
+          </p>
+        ) : null}
+
         {clients.length === 0 ? (
           <EmptyState
             icon={Building2}
@@ -116,8 +139,9 @@ export default async function AdminOverviewPage({ searchParams }: PageProps) {
                 return (
                   <TableRow key={client.id} className="cursor-pointer">
                     <TableCell className="font-medium">
-                      <Link href={`/clients/${client.id}`} className="block hover:text-primary">
+                      <Link href={`/clients/${client.id}`} className="flex items-center gap-2 hover:text-primary">
                         {client.name}
+                        {client.is_demo ? <Badge variant="peach">Demo</Badge> : null}
                       </Link>
                     </TableCell>
                     <TableCell>{formatCurrency(m?.spend ?? 0)}</TableCell>

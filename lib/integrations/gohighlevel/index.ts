@@ -1,22 +1,49 @@
-import type { NormalizedCrmLeadEvent } from "@/lib/integrations/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/types/database.types";
+import { parseGhlWebhook, type GhlWebhookPayload } from "./parser";
+import { applyLeadUpsert, applyStatusChanged, applyAppointmentUpsert, applySaleUpsert } from "@/lib/integrations/normalize";
+
+export * from "./parser";
+
+export interface ProcessResult {
+  ok: boolean;
+  message: string;
+}
 
 /**
- * GoHighLevel integration — NOT implemented yet.
- *
- * Two directions of integration are expected here:
- *  1. Inbound webhooks (lead created / status changed / appointment booked /
- *     sale won) — see app/api/webhooks/gohighlevel/route.ts for the
- *     placeholder receiver. This file should export the payload -> Normalized
- *     mapping function once GoHighLevel's actual webhook payload shape is
- *     known (do not guess the shape; confirm it from a real payload first).
- *  2. Outbound API calls (e.g. backfilling historical contacts) — a GHL API
- *     client would go here, following the same pattern as MetaAdsClient.
- *
- * TODO: once a real GoHighLevel webhook payload sample is available,
- * implement `mapWebhookPayloadToLeadEvent` below.
+ * Entry point the webhook route (and reconciliation replays) call. Parses
+ * the GHL-specific payload into normalized events, then applies each one
+ * through the shared, provider-agnostic service — this file is the only
+ * place those two steps are wired together for GoHighLevel specifically.
  */
-export function mapWebhookPayloadToLeadEvent(_payload: unknown): NormalizedCrmLeadEvent {
-  throw new Error(
-    "GoHighLevel payload mapping not implemented yet — see TODO in lib/integrations/gohighlevel/index.ts"
-  );
+export async function processGhlWebhook(
+  supabase: SupabaseClient<Database>,
+  payload: GhlWebhookPayload
+): Promise<ProcessResult> {
+  const parsed = await parseGhlWebhook(supabase, payload);
+  if (!parsed.ok || parsed.events.length === 0) {
+    return { ok: parsed.ok, message: parsed.message };
+  }
+
+  const results = [];
+  for (const event of parsed.events) {
+    switch (event.type) {
+      case "lead.upsert":
+        results.push(await applyLeadUpsert(supabase, event));
+        break;
+      case "lead.status_changed":
+        results.push(await applyStatusChanged(supabase, event));
+        break;
+      case "appointment.upsert":
+        results.push(await applyAppointmentUpsert(supabase, event));
+        break;
+      case "sale.upsert":
+        results.push(await applySaleUpsert(supabase, event));
+        break;
+    }
+  }
+
+  const failed = results.find((r) => !r.ok);
+  if (failed) return { ok: false, message: failed.message };
+  return { ok: true, message: results.map((r) => r.message).join("; ") };
 }

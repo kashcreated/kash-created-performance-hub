@@ -1,111 +1,109 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual, createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/server";
+import { ghlWebhookSchema, processGhlWebhook } from "@/lib/integrations/gohighlevel";
+import { findIntegrationByExternalAccount } from "@/lib/integrations/normalize";
 
 /**
- * GoHighLevel webhook receiver — SECURE PLACEHOLDER, not yet wired to update
- * leads/appointments/sales. See TODOs below for exactly what's missing and
- * why it's deliberately not guessed at.
+ * GoHighLevel webhook receiver — the ONE provider-specific route in the
+ * app's webhook architecture (a future HubSpot connector would live at its
+ * own /api/webhooks/hubspot, a website-form connector at /api/webhooks/forms,
+ * etc.). All this route does is authenticate the request, log it, and hand
+ * the raw payload to the GoHighLevel connector (lib/integrations/gohighlevel) —
+ * it contains no lead/appointment/sale business logic itself.
  *
- * Idempotency strategy: every inbound request is logged to `webhook_events`
- * keyed on (provider, external_event_id) — a unique constraint, so a
- * duplicate delivery (GoHighLevel, like most webhook senders, can retry and
- * redeliver the same event) is recorded once and only processed once.
+ * Auth: a static shared secret header — see lib/integrations/gohighlevel/parser.ts
+ * for why (this targets GHL's Workflow → Webhook action, which can't compute
+ * an HMAC signature itself).
  */
+
+const HEADER_NAME = "x-webhook-secret";
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
+  const supabase = createAdminClient();
 
-  // ---------------------------------------------------------------------
-  // 1. Signature verification
-  // ---------------------------------------------------------------------
-  // TODO: GoHighLevel's actual signature header name and algorithm need to
-  // be confirmed from their current webhook docs / a real test delivery
-  // before this can be enforced — the shape below (HMAC-SHA256 over the raw
-  // body, hex-encoded, compared in constant time) is the standard pattern
-  // and a safe default, but the header name is a placeholder.
-  const signatureHeader = request.headers.get("x-ghl-signature");
   const secret = process.env.GOHIGHLEVEL_WEBHOOK_SECRET;
-
+  const provided = request.headers.get(HEADER_NAME);
   if (!secret) {
     console.error("[gohighlevel webhook] GOHIGHLEVEL_WEBHOOK_SECRET is not configured");
     return NextResponse.json({ error: "Webhook not configured" }, { status: 503 });
   }
-
-  if (!signatureHeader || !isValidSignature(rawBody, signatureHeader, secret)) {
-    console.warn("[gohighlevel webhook] rejected request: invalid or missing signature");
+  if (!provided || !constantTimeEquals(provided, secret)) {
+    console.warn("[gohighlevel webhook] rejected: missing or invalid X-Webhook-Secret header");
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
-  // ---------------------------------------------------------------------
-  // 2. Parse + validate payload shape
-  // ---------------------------------------------------------------------
-  let payload: unknown;
+  let json: unknown;
   try {
-    payload = JSON.parse(rawBody);
+    json = JSON.parse(rawBody);
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  // TODO: replace with a real zod schema once GoHighLevel's actual payload
-  // shape for lead/appointment/sale events is confirmed. Guessing a schema
-  // here would silently accept malformed data instead of rejecting it.
-  const externalEventId = extractEventId(payload);
-  if (!externalEventId) {
-    return NextResponse.json({ error: "Missing event id" }, { status: 400 });
+  const parsed = ghlWebhookSchema.safeParse(json);
+  if (!parsed.success) {
+    console.warn("[gohighlevel webhook] payload failed validation", parsed.error.flatten());
+    return NextResponse.json({ error: "Payload does not match expected contract", details: parsed.error.flatten() }, { status: 400 });
   }
+  const payload = parsed.data;
 
-  // ---------------------------------------------------------------------
-  // 3. Idempotent logging (service-role client: this route has no user
-  //    session to authenticate as, so it uses the admin client and is
-  //    responsible for its own authorization — the signature check above).
-  // ---------------------------------------------------------------------
-  const supabase = createAdminClient();
-  const { error: insertError } = await supabase
-    .from("webhook_events")
-    .insert({
-      provider: "gohighlevel",
-      external_event_id: externalEventId,
-      payload: payload as Record<string, unknown>,
-      status: "received",
-    });
-
-  if (insertError) {
-    // Unique violation = we've already seen this event id. Treat as success
-    // so the sender doesn't keep retrying a duplicate delivery.
-    if (insertError.code === "23505") {
-      return NextResponse.json({ status: "duplicate_ignored" }, { status: 200 });
-    }
-    console.error("[gohighlevel webhook] failed to log event", insertError);
+  const eventHash = createHash("sha256").update(rawBody).digest("hex");
+  const { error: logError } = await supabase.from("webhook_events").insert({
+    provider: "gohighlevel",
+    external_event_id: eventHash,
+    payload: json as Record<string, unknown>,
+    status: "received",
+  });
+  const isDuplicateDelivery = logError?.code === "23505";
+  if (logError && !isDuplicateDelivery) {
+    console.error("[gohighlevel webhook] failed to log event", logError);
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 
-  // ---------------------------------------------------------------------
-  // 4. TODO: actually process the event.
-  // ---------------------------------------------------------------------
-  // Once the payload shape is known, this should:
-  //   - map it via lib/integrations/gohighlevel/mapWebhookPayloadToLeadEvent
-  //   - find or create the matching `leads` row for this client
-  //   - update lead status / insert an `appointments` row / insert a `sales`
-  //     row, depending on event type
-  //   - mark the webhook_events row `processed` (or `failed` with `error` set)
-  // For now the event is only logged, not applied.
+  console.log(`[gohighlevel webhook] ${payload.event_type} location=${payload.location_id} duplicate=${isDuplicateDelivery}`);
 
-  return NextResponse.json({ status: "received_not_processed" }, { status: 202 });
+  try {
+    const result = await processGhlWebhook(supabase, payload);
+
+    await supabase
+      .from("webhook_events")
+      .update({ status: result.ok ? "processed" : "failed", processed_at: new Date().toISOString(), error: result.ok ? null : result.message })
+      .eq("provider", "gohighlevel")
+      .eq("external_event_id", eventHash);
+
+    const integration = await findIntegrationByExternalAccount(supabase, "gohighlevel", payload.location_id);
+    if (integration) {
+      await supabase
+        .from("integrations")
+        .update({ last_received_at: new Date().toISOString(), last_error: result.ok ? null : result.message })
+        .eq("id", integration.integrationId);
+    }
+
+    if (!result.ok) {
+      console.warn(`[gohighlevel webhook] ${payload.event_type} not applied: ${result.message}`);
+      // 200: the request was authentic and well-formed, it just couldn't be
+      // fully applied (unmapped stage, unknown location) — an error status
+      // would make GHL retry forever for a problem retries can't fix.
+      return NextResponse.json({ status: "not_applied", message: result.message }, { status: 200 });
+    }
+
+    return NextResponse.json({ status: "processed", message: result.message }, { status: 200 });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    console.error("[gohighlevel webhook] handler threw", err);
+    await supabase
+      .from("webhook_events")
+      .update({ status: "failed", processed_at: new Date().toISOString(), error: message })
+      .eq("provider", "gohighlevel")
+      .eq("external_event_id", eventHash);
+    return NextResponse.json({ error: "Internal error processing event" }, { status: 500 });
+  }
 }
 
-function isValidSignature(rawBody: string, signatureHeader: string, secret: string): boolean {
-  const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
-  const expectedBuffer = Buffer.from(expected, "utf8");
-  const receivedBuffer = Buffer.from(signatureHeader, "utf8");
-
-  if (expectedBuffer.length !== receivedBuffer.length) return false;
-  return timingSafeEqual(expectedBuffer, receivedBuffer);
-}
-
-function extractEventId(payload: unknown): string | null {
-  if (typeof payload !== "object" || payload === null) return null;
-  const record = payload as Record<string, unknown>;
-  const id = record.id ?? record.eventId ?? record.event_id;
-  return typeof id === "string" ? id : null;
+function constantTimeEquals(a: string, b: string): boolean {
+  const aBuf = Buffer.from(a, "utf8");
+  const bBuf = Buffer.from(b, "utf8");
+  if (aBuf.length !== bBuf.length) return false;
+  return timingSafeEqual(aBuf, bBuf);
 }
