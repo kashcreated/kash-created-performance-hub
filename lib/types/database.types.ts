@@ -126,6 +126,7 @@ export interface Database {
           type: CreativeType;
           thumbnail_url: string | null;
           preview_url: string | null;
+          external_creative_id: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["creatives"]["Row"]> & {
@@ -221,6 +222,11 @@ export interface Database {
           reach: number;
           clicks: number;
           leads: number;
+          link_clicks: number | null;
+          frequency: number | null;
+          ctr: number | null;
+          cpc: number | null;
+          cpm: number | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["ad_daily_metrics"]["Row"]> & {
@@ -314,6 +320,22 @@ export interface Database {
           internal_status: LeadStatus;
         };
         Update: Partial<Database["public"]["Tables"]["integration_stage_mappings"]["Row"]>;
+        Relationships: [];
+      };
+      integration_credentials: {
+        Row: {
+          id: string;
+          integration_id: string;
+          access_token: string;
+          token_expires_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["integration_credentials"]["Row"]> & {
+          integration_id: string;
+          access_token: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["integration_credentials"]["Row"]>;
         Relationships: [];
       };
       webhook_events: {

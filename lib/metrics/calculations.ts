@@ -38,6 +38,23 @@ export function leadQualityRate(qualifiedLeads: number, totalLeads: number) {
   return safeDivide(qualifiedLeads, totalLeads);
 }
 
+/**
+ * Click-through rate and cost-per-click, derived from summed clicks/impressions/spend.
+ * Deliberately NOT averaging Meta's own per-day ctr/cpc values — a rate
+ * metric doesn't sum meaningfully across a date range (Meta doesn't
+ * aggregate it for you either), so period totals are recomputed from the
+ * summed raw counts instead. Per-day rows still store Meta's own reported
+ * ctr/cpc verbatim (see ad_daily_metrics) for cases that want the exact
+ * platform-reported single-day figure.
+ */
+export function clickThroughRate(clicks: number, impressions: number) {
+  return safeDivide(clicks, impressions);
+}
+
+export function costPerClick(spend: number, clicks: number) {
+  return safeDivide(spend, clicks);
+}
+
 export function conversionRate(nextStageCount: number, previousStageCount: number) {
   return safeDivide(nextStageCount, previousStageCount);
 }

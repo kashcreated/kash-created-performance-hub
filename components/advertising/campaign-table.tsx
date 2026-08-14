@@ -8,7 +8,9 @@ import { Megaphone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AdMetricsSummary, AdRow, AdSetRow, CampaignRow } from "@/lib/data/advertising";
 import {
+  clickThroughRate,
   costPerAppointment,
+  costPerClick,
   costPerLead,
   formatCurrency,
   formatCurrencyPrecise,
@@ -52,6 +54,8 @@ export function CampaignTable({ campaigns }: CampaignTableProps) {
           <TableHead>Spend</TableHead>
           <TableHead>Impressions</TableHead>
           <TableHead>Clicks</TableHead>
+          <TableHead>CTR</TableHead>
+          <TableHead>CPC</TableHead>
           <TableHead>Leads</TableHead>
           <TableHead>CPL</TableHead>
           <TableHead>Qualified</TableHead>
@@ -123,6 +127,8 @@ function MetricsRow({ name, depth, metrics, expandable, expanded, onToggle }: Me
   const quality = leadQualityRate(metrics.qualifiedLeads, metrics.totalLeads);
   const cpa = costPerAppointment(metrics.spend, metrics.appointmentLeads);
   const roas = returnOnAdSpend(metrics.revenue, metrics.spend);
+  const ctr = clickThroughRate(metrics.clicks, metrics.impressions);
+  const cpc = costPerClick(metrics.spend, metrics.clicks);
 
   return (
     <TableRow className={cn(depth > 0 && "bg-secondary/10")}>
@@ -148,6 +154,8 @@ function MetricsRow({ name, depth, metrics, expandable, expanded, onToggle }: Me
       <TableCell>{formatCurrency(metrics.spend)}</TableCell>
       <TableCell>{formatNumber(metrics.impressions)}</TableCell>
       <TableCell>{formatNumber(metrics.clicks)}</TableCell>
+      <TableCell>{formatPercent(ctr, 2)}</TableCell>
+      <TableCell>{formatCurrencyPrecise(cpc)}</TableCell>
       <TableCell>{formatNumber(metrics.totalLeads)}</TableCell>
       <TableCell>{formatCurrencyPrecise(cpl)}</TableCell>
       <TableCell>{formatNumber(metrics.qualifiedLeads)}</TableCell>

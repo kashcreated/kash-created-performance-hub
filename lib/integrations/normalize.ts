@@ -32,6 +32,64 @@ export async function findIntegrationByExternalAccount(
   return data ? { integrationId: data.id, clientId: data.client_id } : null;
 }
 
+/** Strips characters that would break PostgREST's `.or()` filter syntax — same guard used for lead search in lib/data/leads.ts. */
+function sanitizeFilterValue(value: string): string {
+  return value.replace(/[,()]/g, "").trim();
+}
+
+/**
+ * Best-effort match of a new lead's UTM values against this client's
+ * already-synced ad platform entities (Meta, and any future platform — this
+ * is platform-agnostic on purpose, it just matches whatever campaigns/ads
+ * exist for the client). This is what lets a lead whose LIFECYCLE arrived
+ * via GoHighLevel (or any CRM) still get correctly linked to the Meta
+ * campaign/ad/creative that actually ACQUIRED it, powering the Advertising
+ * and Creative Performance pages' downstream metrics. Only runs at lead
+ * creation — acquisition attribution isn't touched again after that.
+ *
+ * Matches utm_content against an ad's name or external id first (most
+ * specific), falling back to utm_campaign against a campaign's name or
+ * external id. No match simply leaves these null rather than guessing.
+ */
+async function resolveAdAttribution(
+  supabase: SupabaseClient<Database>,
+  clientId: string,
+  hints: { utmCampaign?: string | null; utmContent?: string | null }
+): Promise<{ campaignId: string | null; adSetId: string | null; adId: string | null }> {
+  const empty = { campaignId: null, adSetId: null, adId: null };
+
+  if (hints.utmContent) {
+    const value = sanitizeFilterValue(hints.utmContent);
+    if (value) {
+      const { data: ad } = await supabase
+        .from("ads")
+        .select("id, ad_set_id")
+        .eq("client_id", clientId)
+        .or(`external_ad_id.eq.${value},name.eq.${value}`)
+        .maybeSingle();
+      if (ad) {
+        const { data: adSet } = await supabase.from("ad_sets").select("campaign_id").eq("id", ad.ad_set_id).maybeSingle();
+        return { campaignId: adSet?.campaign_id ?? null, adSetId: ad.ad_set_id, adId: ad.id };
+      }
+    }
+  }
+
+  if (hints.utmCampaign) {
+    const value = sanitizeFilterValue(hints.utmCampaign);
+    if (value) {
+      const { data: campaign } = await supabase
+        .from("campaigns")
+        .select("id")
+        .eq("client_id", clientId)
+        .or(`external_campaign_id.eq.${value},name.eq.${value}`)
+        .maybeSingle();
+      if (campaign) return { campaignId: campaign.id, adSetId: null, adId: null };
+    }
+  }
+
+  return empty;
+}
+
 async function findLeadId(
   supabase: SupabaseClient<Database>,
   clientId: string,
@@ -85,6 +143,11 @@ export async function applyLeadUpsert(
     return { ok: true, message: `Updated lead ${existingId}`, leadId: existingId };
   }
 
+  const attribution = await resolveAdAttribution(supabase, event.clientId, {
+    utmCampaign: event.utmCampaign,
+    utmContent: event.utmContent,
+  });
+
   const { data, error } = await supabase
     .from("leads")
     .insert({
@@ -93,6 +156,9 @@ export async function applyLeadUpsert(
       lifecycle_source: event.sourceProvider,
       lifecycle_source_integration_id: event.sourceIntegrationId,
       status: "new",
+      campaign_id: attribution.campaignId,
+      ad_set_id: attribution.adSetId,
+      ad_id: attribution.adId,
       ...fields,
     })
     .select("id")

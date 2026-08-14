@@ -317,6 +317,7 @@ async function seedClient(def: ClientDef, index: number) {
             type: template.type,
             thumbnail_url: null,
             preview_url: null,
+            external_creative_id: null,
             created_at: now,
           });
 
@@ -369,6 +370,11 @@ async function seedClient(def: ClientDef, index: number) {
         reach: Math.round(impressions * randFloat(0.6, 0.9)),
         clicks,
         leads,
+        link_clicks: null,
+        frequency: null,
+        ctr: null,
+        cpc: null,
+        cpm: null,
         created_at: new Date().toISOString(),
       });
     }

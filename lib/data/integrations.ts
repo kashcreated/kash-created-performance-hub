@@ -34,8 +34,8 @@ export const CONNECTOR_REGISTRY = [
     provider: "meta",
     category: "advertising",
     displayName: "Meta Ads",
-    description: "Ad spend and campaign performance — not yet built.",
-    implemented: false,
+    description: "Ad spend, campaigns, ad sets, ads, and creative performance from Meta (Facebook/Instagram) Ads.",
+    implemented: true,
   },
   {
     provider: "google_ads",
